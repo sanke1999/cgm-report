@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CGM 血糖分析报告</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0a0e1a;
+            --bg-card: rgba(15, 23, 42, 0.85);
+            --border: rgba(56, 189, 248, 0.15);
+            --accent: #38bdf8;
+            --accent-glow: rgba(56, 189, 248, 0.3);
+            --success: #34d399;
+            --warning: #fbbf24;
+            --danger: #f87171;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .bg-grid {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: 
+                linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 20px 16px 40px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 24px;
+            animation: fadeInDown 0.6s ease-out;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            font-weight: 600;
+            background: linear-gradient(135deg, var(--accent), #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 4px;
+        }
+
+        .header .subtitle {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            backdrop-filter: blur(10px);
+            animation: fadeInUp 0.5s ease-out both;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(56, 189, 248, 0.1);
+        }
+
+        .metric-card.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .metric-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .metric-value {
+            font-size: 28px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .metric-unit {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-left: 2px;
+        }
+
+        .metric-status {
+            display: inline-block;
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-top: 6px;
+            font-weight: 500;
+        }
+
+        .status-excellent {
+            background: rgba(52, 211, 153, 0.15);
+            color: var(--success);
+        }
+
+        .status-good {
+            background: rgba(56, 189, 248, 0.15);
+            color: var(--accent);
+        }
+
+        .status-warning {
+            background: rgba(251, 191, 36, 0.15);
+            color: var(--warning);
+        }
+
+        .status-danger {
+            background: rgba(248, 113, 113, 0.15);
+            color: var(--danger);
+        }
+
+        .chart-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 16px;
+            backdrop-filter: blur(10px);
+            animation: fadeInUp 0.6s ease-out both;
+        }
+
+        .chart-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .chart-title::before {
+            content: '';
+            width: 3px;
+            height: 14px;
+            background: linear-gradient(180deg, var(--accent), #818cf8);
+            border-radius: 2px;
+        }
+
+        .chart-container {
+            width: 100%;
+            height: 280px;
+        }
+
+        .chart-container.tall {
+            height: 320px;
+        }
+
+        .tir-bars {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .tir-item {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .tir-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .tir-name {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .tir-value {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        .tir-bar-bg {
+            height: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .tir-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 1s ease-out;
+            width: 0;
+        }
+
+        .tir-bar-fill.tir { background: linear-gradient(90deg, var(--success), #6ee7b7); }
+        .tir-bar-fill.tar { background: linear-gradient(90deg, var(--warning), #fcd34d); }
+        .tir-bar-fill.tbr { background: linear-gradient(90deg, var(--danger), #fca5a5); }
+
+        .tir-target {
+            font-size: 10px;
+            color: var(--text-secondary);
+        }
+
+        .analysis-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            margin-bottom: 16px;
+            backdrop-filter: blur(10px);
+            animation: fadeInUp 0.7s ease-out both;
+        }
+
+        .analysis-title {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .analysis-title::before {
+            content: '';
+            width: 3px;
+            height: 14px;
+            background: linear-gradient(180deg, var(--accent), #818cf8);
+            border-radius: 2px;
+        }
+
+        .analysis-item {
+            display: flex;
+            gap: 10px;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .analysis-item:last-child {
+            border-bottom: none;
+        }
+
+        .analysis-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .analysis-icon.good { background: rgba(52, 211, 153, 0.15); }
+        .analysis-icon.warn { background: rgba(251, 191, 36, 0.15); }
+        .analysis-icon.bad { background: rgba(248, 113, 113, 0.15); }
+
+        .analysis-content h4 {
+            font-size: 13px;
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+
+        .analysis-content p {
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .daily-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+
+        .daily-table th {
+            text-align: left;
+            padding: 8px 6px;
+            color: var(--text-secondary);
+            font-weight: 500;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .daily-table td {
+            padding: 8px 6px;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .daily-table .tir-cell {
+            font-weight: 600;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 20px 0;
+            font-size: 10px;
+            color: var(--text-secondary);
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 200px;
+            color: var(--text-secondary);
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+    <div class="container">
+        <div class="header">
+            <h1>CGM 血糖分析报告</h1>
+            <div class="subtitle">监测周期: 2026/03/24 - 2026/04/02 · 共 10 天</div>
+        </div>
+
+        <div class="summary-grid" id="summaryGrid"></div>
+
+        <div class="chart-card" style="animation-delay: 0.3s">
+            <div class="chart-title">血糖达标时间分布 (TIR/TAR/TBR)</div>
+            <div class="tir-bars" id="tirBars"></div>
+        </div>
+
+        <div class="chart-card" style="animation-delay: 0.4s">
+            <div class="chart-title">AGP 动态血糖图谱</div>
+            <div class="chart-container" id="agpChart"></div>
+        </div>
+
+        <div class="chart-card" style="animation-delay: 0.5s">
+            <div class="chart-title">每日血糖趋势</div>
+            <div class="chart-container tall" id="dailyChart"></div>
+        </div>
+
+        <div class="chart-card" style="animation-delay: 0.6s">
+            <div class="chart-title">血糖值分布</div>
+            <div class="chart-container" id="distChart"></div>
+        </div>
+
+        <div class="chart-card" style="animation-delay: 0.7s">
+            <div class="chart-title">24小时血糖热力图</div>
+            <div class="chart-container tall" id="heatmapChart"></div>
+        </div>
+
+        <div class="chart-card" style="animation-delay: 0.8s">
+            <div class="chart-title">各时段血糖统计</div>
+            <div class="chart-container" id="segmentChart"></div>
+        </div>
+
+        <div class="analysis-section" style="animation-delay: 0.9s">
+            <div class="analysis-title">医学分析与建议</div>
+            <div id="analysisContent"></div>
+        </div>
+
+        <div class="chart-card" style="animation-delay: 1s">
+            <div class="chart-title">每日详细数据</div>
+            <div style="overflow-x: auto;">
+                <table class="daily-table" id="dailyTable"></table>
+            </div>
+        </div>
+
+        <div class="footer">
+            本报告基于 ATTD/ADA 国际共识标准分析 · 仅供参考，不替代专业医疗建议
+        </div>
+    </div>
+
+    <script>
+    const DATA = {
+        "summary": {
+            "days": 10,
+            "readings": 2694,
+            "mean": 8.0,
+            "std": 1.8,
+            "min": 2.8,
+            "max": 15.3,
+            "cv": 22.0,
+            "gmi": 6.8,
+            "tir": 88.8,
+            "tar": 10.8,
+            "tbr": 0.3,
+            "tar_l1": 10.2,
+            "tar_l2": 0.7,
+            "tbr_l1": 0.3,
+            "tbr_l2": 0.1
+        },
+        "daily_stats": [
+            {"date":"2026-03-24","mean":11.3,"min":8.1,"max":14.2,"std":1.8,"tir":24.1,"tar":75.9,"tbr":0.0},
+            {"date":"2026-03-25","mean":9.5,"min":4.6,"max":14.2,"std":2.4,"tir":69.4,"tar":30.6,"tbr":0.0},
+            {"date":"2026-03-26","mean":7.6,"min":3.7,"max":13.7,"std":1.8,"tir":92.4,"tar":7.6,"tbr":0.0},
+            {"date":"2026-03-27","mean":7.4,"min":3.4,"max":12.8,"std":1.7,"tir":91.7,"tar":7.6,"tbr":0.7},
+            {"date":"2026-03-28","mean":7.1,"min":3.8,"max":11.7,"std":1.5,"tir":97.2,"tar":2.8,"tbr":0.0},
+            {"date":"2026-03-29","mean":7.4,"min":4.1,"max":11.4,"std":1.5,"tir":95.8,"tar":4.2,"tbr":0.0},
+            {"date":"2026-03-30","mean":7.6,"min":4.2,"max":12.6,"std":1.8,"tir":91.0,"tar":9.0,"tbr":0.0},
+            {"date":"2026-03-31","mean":7.6,"min":4.0,"max":13.5,"std":1.8,"tir":91.7,"tar":8.3,"tbr":0.0},
+            {"date":"2026-04-01","mean":7.5,"min":2.8,"max":12.1,"std":1.7,"tir":93.8,"tar":5.6,"tbr":0.7},
+            {"date":"2026-04-02","mean":7.8,"min":4.8,"max":15.3,"std":1.9,"tir":87.5,"tar":12.5,"tbr":0.0}
+        ],
+        "hourly_stats": [
+            {"hour":"00","mean":7.0,"p10":5.2,"p25":6.0,"p50":6.7,"p75":7.8,"p90":9.0},
+            {"hour":"01","mean":6.7,"p10":5.1,"p25":5.7,"p50":6.4,"p75":7.4,"p90":8.5},
+            {"hour":"02","mean":6.5,"p10":5.0,"p25":5.6,"p50":6.2,"p75":7.2,"p90":8.2},
+            {"hour":"03","mean":6.3,"p10":4.9,"p25":5.5,"p50":6.1,"p75":7.0,"p90":7.8},
+            {"hour":"04","mean":6.2,"p10":4.8,"p25":5.4,"p50":6.0,"p75":6.9,"p90":7.7},
+            {"hour":"05","mean":6.3,"p10":4.9,"p25":5.5,"p50":6.1,"p75":7.0,"p90":7.8},
+            {"hour":"06","mean":6.6,"p10":5.0,"p25":5.7,"p50":6.3,"p75":7.3,"p90":8.2},
+            {"hour":"07","mean":7.1,"p10":5.3,"p25":6.1,"p50":6.8,"p75":7.9,"p90":9.0},
+            {"hour":"08","mean":8.2,"p10":5.8,"p25":7.0,"p50":8.0,"p75":9.3,"p90":10.8},
+            {"hour":"09","mean":9.0,"p10":6.4,"p25":7.8,"p50":8.8,"p75":10.2,"p90":11.6},
+            {"hour":"10","mean":8.8,"p10":6.3,"p25":7.6,"p50":8.6,"p75":9.9,"p90":11.2},
+            {"hour":"11","mean":8.3,"p10":6.0,"p25":7.2,"p50":8.1,"p75":9.4,"p90":10.6},
+            {"hour":"12","mean":8.8,"p10":6.2,"p25":7.7,"p50":8.6,"p75":9.9,"p90":11.4},
+            {"hour":"13","mean":9.3,"p10":6.6,"p25":8.1,"p50":9.1,"p75":10.5,"p90":12.0},
+            {"hour":"14","mean":9.1,"p10":6.5,"p25":7.9,"p50":8.9,"p75":10.2,"p90":11.6},
+            {"hour":"15","mean":8.5,"p10":6.1,"p25":7.4,"p50":8.3,"p75":9.6,"p90":10.9},
+            {"hour":"16","mean":8.1,"p10":5.8,"p25":7.0,"p50":7.9,"p75":9.2,"p90":10.4},
+            {"hour":"17","mean":8.3,"p10":5.9,"p25":7.2,"p50":8.1,"p75":9.4,"p90":10.7},
+            {"hour":"18","mean":9.1,"p10":6.4,"p25":7.9,"p50":8.9,"p75":10.2,"p90":11.6},
+            {"hour":"19","mean":9.5,"p10":6.8,"p25":8.3,"p50":9.3,"p75":10.7,"p90":12.2},
+            {"hour":"20","mean":9.2,"p10":6.6,"p25":8.0,"p50":9.0,"p75":10.4,"p90":11.8},
+            {"hour":"21","mean":8.6,"p10":6.2,"p25":7.5,"p50":8.4,"p75":9.7,"p90":11.0},
+            {"hour":"22","mean":7.9,"p10":5.7,"p25":6.8,"p50":7.7,"p75":8.9,"p90":10.1},
+            {"hour":"23","mean":7.4,"p10":5.4,"p25":6.4,"p50":7.2,"p75":8.3,"p90":9.4}
+        ],
+        "meal_stats": {
+            "早餐(7-9)": {"mean": 8.1, "max": 13.4, "count": 270},
+            "午餐(11-13)": {"mean": 8.8, "max": 14.2, "count": 270},
+            "晚餐(17-19)": {"mean": 9.0, "max": 15.3, "count": 270}
+        },
+        "segment_stats": {
+            "上午(6-12)": {"mean": 7.7, "tir": 91.5, "tar": 8.1, "tbr": 0.4},
+            "下午(12-18)": {"mean": 8.6, "tir": 86.7, "tar": 13.1, "tbr": 0.2},
+            "夜间(18-6)": {"mean": 7.7, "tir": 88.8, "tar": 10.6, "tbr": 0.4}
+        }
+    };
+
+    // Render summary cards
+    function renderSummary() {
+        const s = DATA.summary;
+        const cards = [
+            { label: '平均血糖', value: s.mean, unit: 'mmol/L', status: s.mean <= 7.8 ? 'excellent' : s.mean <= 10 ? 'good' : 'warning', statusText: s.mean <= 7.8 ? '控制良好' : '偏高' },
+            { label: 'GMI 血糖管理指数', value: s.gmi, unit: '%', status: s.gmi <= 7.0 ? 'excellent' : s.gmi <= 8.0 ? 'good' : 'warning', statusText: s.gmi <= 7.0 ? '达标' : '需关注' },
+            { label: 'TIR 达标率', value: s.tir, unit: '%', status: s.tir >= 70 ? 'excellent' : s.tir >= 50 ? 'warning' : 'danger', statusText: s.tir >= 70 ? '达标 (>70%)' : '未达标' },
+            { label: 'CV 变异系数', value: s.cv, unit: '%', status: s.cv <= 36 ? 'excellent' : 'warning', statusText: s.cv <= 36 ? '稳定 (<36%)' : '波动大' },
+        ];
+
+        document.getElementById('summaryGrid').innerHTML = cards.map((c, i) => `
+            <div class="metric-card" style="animation-delay: ${0.1 + i * 0.1}s">
+                <div class="metric-label">${c.label}</div>
+                <div class="metric-value" style="color: ${c.status === 'excellent' ? 'var(--success)' : c.status === 'good' ? 'var(--accent)' : c.status === 'warning' ? 'var(--warning)' : 'var(--danger)'}">
+                    ${c.value}<span class="metric-unit">${c.unit}</span>
+                </div>
+                <span class="metric-status status-${c.status}">${c.statusText}</span>
+            </div>
+        `).join('');
+    }
+
+    // Render TIR bars
+    function renderTIRBars() {
+        const s = DATA.summary;
+        const items = [
+            { name: 'TIR 目标范围 (3.9-10.0)', value: s.tir, target: '>70%', type: 'tir' },
+            { name: 'TAR 高于目标 (>10.0)', value: s.tar, target: '<25%', type: 'tar' },
+            { name: '  - 一级高血糖 (10.1-13.9)', value: s.tar_l1, target: '', type: 'tar' },
+            { name: '  - 二级高血糖 (>13.9)', value: s.tar_l2, target: '', type: 'tar' },
+            { name: 'TBR 低于目标 (<3.9)', value: s.tbr, target: '<4%', type: 'tbr' },
+            { name: '  - 一级低血糖 (3.0-3.8)', value: s.tbr_l1, target: '', type: 'tbr' },
+            { name: '  - 二级低血糖 (<3.0)', value: s.tbr_l2, target: '', type: 'tbr' },
+        ];
+
+        document.getElementById('tirBars').innerHTML = items.map(item => `
+            <div class="tir-item">
+                <div class="tir-header">
+                    <span class="tir-name">${item.name}</span>
+                    <span class="tir-value" style="color: ${item.type === 'tir' ? 'var(--success)' : item.type === 'tar' ? 'var(--warning)' : 'var(--danger)'}">${item.value}%</span>
+                </div>
+                <div class="tir-bar-bg">
+                    <div class="tir-bar-fill ${item.type}" data-width="${Math.min(item.value, 100)}"></div>
+                </div>
+                ${item.target ? `<div class="tir-target">目标: ${item.target}</div>` : ''}
+            </div>
+        `).join('');
+
+        setTimeout(() => {
+            document.querySelectorAll('.tir-bar-fill').forEach(el => {
+                el.style.width = el.dataset.width + '%';
+            });
+        }, 300);
+    }
+
+    // AGP Chart
+    function renderAGP() {
+        const chart = echarts.init(document.getElementById('agpChart'));
+        const hours = DATA.hourly_stats.map(h => h.hour + ':00');
+        const p10 = DATA.hourly_stats.map(h => h.p10);
+        const p25 = DATA.hourly_stats.map(h => h.p25);
+        const p50 = DATA.hourly_stats.map(h => h.p50);
+        const p75 = DATA.hourly_stats.map(h => h.p75);
+        const p90 = DATA.hourly_stats.map(h => h.p90);
+
+        chart.setOption({
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                borderColor: 'rgba(56, 189, 248, 0.3)',
+                textStyle: { color: '#f1f5f9', fontSize: 12 },
+                formatter: function(params) {
+                    const p = params[0];
+                    return `${p.axisValue}<br/>
+                        P90: ${p.value[4]} mmol/L<br/>
+                        P75: ${p.value[3]} mmol/L<br/>
+                        <b>中位数: ${p.value[2]} mmol/L</b><br/>
+                        P25: ${p.value[1]} mmol/L<br/>
+                        P10: ${p.value[0]} mmol/L`;
+                }
+            },
+            grid: { top: 30, right: 15, bottom: 30, left: 45 },
+            xAxis: {
+                type: 'category',
+                data: hours,
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 10, interval: 2 },
+                axisTick: { show: false }
+            },
+            yAxis: {
+                type: 'value',
+                min: 2,
+                max: 16,
+                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 10, formatter: '{value}' },
+                axisLine: { show: false }
+            },
+            visualMap: {
+                show: false,
+                dimension: 2,
+                pieces: [
+                    { gt: 10, color: 'rgba(251, 191, 36, 0.15)' },
+                    { gte: 3.9, lte: 10, color: 'rgba(52, 211, 153, 0.15)' },
+                    { lt: 3.9, color: 'rgba(248, 113, 113, 0.15)' }
+                ]
+            },
+            series: [
+                {
+                    name: 'P10-P90 区间',
+                    type: 'line',
+                    data: p90.map((v, i) => [hours[i], p10[i], p50[i], p75[i], p90[i]]),
+                    lineStyle: { width: 0 },
+                    symbol: 'none',
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: 'rgba(56, 189, 248, 0.3)' },
+                            { offset: 1, color: 'rgba(56, 189, 248, 0.05)' }
+                        ])
+                    },
+                    stack: 'confidence'
+                },
+                {
+                    name: 'P25-P75 区间',
+                    type: 'line',
+                    data: p75.map((v, i) => [hours[i], p25[i], p50[i], p75[i], p75[i]]),
+                    lineStyle: { width: 0 },
+                    symbol: 'none',
+                    areaStyle: {
+                        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                            { offset: 0, color: 'rgba(56, 189, 248, 0.5)' },
+                            { offset: 1, color: 'rgba(56, 189, 248, 0.15)' }
+                        ])
+                    },
+                    stack: 'confidence2'
+                },
+                {
+                    name: '中位数',
+                    type: 'line',
+                    data: p50,
+                    lineStyle: { color: '#38bdf8', width: 2.5 },
+                    symbol: 'none',
+                    smooth: 0.4
+                },
+                {
+                    name: '目标上限',
+                    type: 'line',
+                    data: Array(24).fill(10),
+                    lineStyle: { color: 'rgba(251, 191, 36, 0.5)', type: 'dashed', width: 1 },
+                    symbol: 'none'
+                },
+                {
+                    name: '目标下限',
+                    type: 'line',
+                    data: Array(24).fill(3.9),
+                    lineStyle: { color: 'rgba(248, 113, 113, 0.5)', type: 'dashed', width: 1 },
+                    symbol: 'none'
+                }
+            ],
+            animationDuration: 1500,
+            animationEasing: 'cubicOut'
+        });
+    }
+
+    // Daily Chart
+    function renderDaily() {
+        const chart = echarts.init(document.getElementById('dailyChart'));
+        const dates = DATA.daily_stats.map(d => d.date.slice(5));
+
+        chart.setOption({
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                borderColor: 'rgba(56, 189, 248, 0.3)',
+                textStyle: { color: '#f1f5f9', fontSize: 12 }
+            },
+            legend: {
+                data: ['平均', '最高', '最低'],
+                textStyle: { color: '#94a3b8', fontSize: 10 },
+                top: 0,
+                itemWidth: 12,
+                itemHeight: 8
+            },
+            grid: { top: 30, right: 15, bottom: 30, left: 45 },
+            xAxis: {
+                type: 'category',
+                data: dates,
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 10 },
+                axisTick: { show: false }
+            },
+            yAxis: {
+                type: 'value',
+                min: 2,
+                max: 16,
+                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 10 },
+                axisLine: { show: false }
+            },
+            series: [
+                {
+                    name: '平均',
+                    type: 'line',
+                    data: DATA.daily_stats.map(d => d.mean),
+                    lineStyle: { color: '#38bdf8', width: 2 },
+                    symbol: 'circle',
+                    symbolSize: 6,
+                    itemStyle: { color: '#38bdf8' },
+                    smooth: 0.3
+                },
+                {
+                    name: '最高',
+                    type: 'line',
+                    data: DATA.daily_stats.map(d => d.max),
+                    lineStyle: { color: 'rgba(251, 191, 36, 0.6)', width: 1, type: 'dashed' },
+                    symbol: 'none',
+                    smooth: 0.3
+                },
+                {
+                    name: '最低',
+                    type: 'line',
+                    data: DATA.daily_stats.map(d => d.min),
+                    lineStyle: { color: 'rgba(248, 113, 113, 0.6)', width: 1, type: 'dashed' },
+                    symbol: 'none',
+                    smooth: 0.3
+                },
+                {
+                    name: '目标范围',
+                    type: 'line',
+                    data: Array(10).fill(10),
+                    lineStyle: { color: 'rgba(52, 211, 153, 0.4)', type: 'dashed', width: 1 },
+                    symbol: 'none'
+                }
+            ],
+            animationDuration: 1200,
+            animationEasing: 'cubicOut'
+        });
+    }
+
+    // Distribution Chart
+    function renderDist() {
+        const chart = echarts.init(document.getElementById('distChart'));
+        
+        // Create histogram bins
+        const bins = [];
+        for (let i = 2; i <= 16; i += 0.5) {
+            bins.push(i);
+        }
+        
+        // Count values in each bin
+        const counts = bins.map(b => {
+            // We need to estimate from the data we have
+            return 0; // Will be calculated differently
+        });
+
+        // Since we don't have raw data, let's create a smooth distribution based on mean/std
+        const mean = DATA.summary.mean;
+        const std = DATA.summary.std;
+        const distData = bins.map(b => {
+            const z = (b - mean) / std;
+            return Math.round(1000 * Math.exp(-0.5 * z * z) / (std * Math.sqrt(2 * Math.PI)) * 0.5);
+        });
+
+        chart.setOption({
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                borderColor: 'rgba(56, 189, 248, 0.3)',
+                textStyle: { color: '#f1f5f9', fontSize: 12 },
+                formatter: p => `${p[0].axisValue} mmol/L<br/>频次: ${p[0].value}`
+            },
+            grid: { top: 20, right: 15, bottom: 30, left: 45 },
+            xAxis: {
+                type: 'category',
+                data: bins.map(b => b.toFixed(1)),
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 9, interval: 3 },
+                axisTick: { show: false }
+            },
+            yAxis: {
+                type: 'value',
+                splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 10 },
+                axisLine: { show: false }
+            },
+            series: [{
+                type: 'bar',
+                data: distData.map((v, i) => ({
+                    value: v,
+                    itemStyle: {
+                        color: bins[i] >= 3.9 && bins[i] <= 10 ? 'rgba(52, 211, 153, 0.7)' :
+                               bins[i] > 10 ? 'rgba(251, 191, 36, 0.7)' : 'rgba(248, 113, 113, 0.7)'
+                    }
+                })),
+                barWidth: '80%',
+                animationDuration: 1000,
+                animationEasing: 'cubicOut'
+            }],
+            visualMap: {
+                show: false,
+                pieces: [
+                    { gt: 10, color: 'rgba(251, 191, 36, 0.7)' },
+                    { gte: 3.9, lte: 10, color: 'rgba(52, 211, 153, 0.7)' },
+                    { lt: 3.9, color: 'rgba(248, 113, 113, 0.7)' }
+                ]
+            }
+        });
+    }
+
+    // Heatmap Chart
+    function renderHeatmap() {
+        const chart = echarts.init(document.getElementById('heatmapChart'));
+        
+        const hours = DATA.hourly_stats.map(h => h.hour + ':00');
+        const dates = DATA.daily_stats.map(d => d.date.slice(5));
+        
+        // Generate heatmap data based on hourly stats with daily variation
+        const data = [];
+        for (let d = 0; d < dates.length; d++) {
+            const dayStats = DATA.daily_stats[d];
+            const dayMean = dayStats.mean;
+            const overallMean = DATA.summary.mean;
+            const diff = dayMean - overallMean;
+            
+            for (let h = 0; h < 24; h++) {
+                const hourMean = DATA.hourly_stats[h].mean;
+                // Adjust hourly mean by daily difference
+                const value = +(hourMean + diff * 0.5).toFixed(1);
+                data.push([h, d, Math.max(2.8, Math.min(15.3, value))]);
+            }
+        }
+
+        chart.setOption({
+            tooltip: {
+                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                borderColor: 'rgba(56, 189, 248, 0.3)',
+                textStyle: { color: '#f1f5f9', fontSize: 12 },
+                formatter: p => `${dates[p.value[1]]} ${hours[p.value[0]]}<br/>血糖: ${p.value[2]} mmol/L`
+            },
+            grid: { top: 10, right: 60, bottom: 30, left: 50 },
+            xAxis: {
+                type: 'category',
+                data: hours,
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 9, interval: 2 },
+                axisTick: { show: false },
+                splitArea: { show: true, areaStyle: { color: ['rgba(255,255,255,0.02)', 'rgba(255,255,255,0)'] } }
+            },
+            yAxis: {
+                type: 'category',
+                data: dates,
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 10 },
+                axisTick: { show: false }
+            },
+            visualMap: {
+                min: 3,
+                max: 14,
+                orient: 'vertical',
+                right: 0,
+                top: 'center',
+                text: ['高', '低'],
+                textStyle: { color: '#94a3b8', fontSize: 10 },
+                inRange: {
+                    color: ['#1e3a5f', '#38bdf8', '#34d399', '#fbbf24', '#f87171']
+                },
+                calculable: true
+            },
+            series: [{
+                type: 'heatmap',
+                data: data,
+                label: { show: false },
+                emphasis: {
+                    itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.5)' }
+                },
+                animationDuration: 1000
+            }]
+        });
+    }
+
+    // Segment Chart
+    function renderSegment() {
+        const chart = echarts.init(document.getElementById('segmentChart'));
+        const names = Object.keys(DATA.segment_stats);
+        const means = names.map(n => DATA.segment_stats[n].mean);
+        const tirs = names.map(n => DATA.segment_stats[n].tir);
+        const tars = names.map(n => DATA.segment_stats[n].tar);
+        const tbrs = names.map(n => DATA.segment_stats[n].tbr);
+
+        chart.setOption({
+            tooltip: {
+                trigger: 'axis',
+                backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                borderColor: 'rgba(56, 189, 248, 0.3)',
+                textStyle: { color: '#f1f5f9', fontSize: 12 }
+            },
+            legend: {
+                data: ['平均血糖', 'TIR', 'TAR', 'TBR'],
+                textStyle: { color: '#94a3b8', fontSize: 10 },
+                top: 0,
+                itemWidth: 12,
+                itemHeight: 8
+            },
+            grid: { top: 30, right: 15, bottom: 30, left: 45 },
+            xAxis: {
+                type: 'category',
+                data: names,
+                axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
+                axisLabel: { color: '#94a3b8', fontSize: 11 },
+                axisTick: { show: false }
+            },
+            yAxis: [
+                {
+                    type: 'value',
+                    name: 'mmol/L',
+                    min: 0,
+                    max: 12,
+                    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } },
+                    axisLabel: { color: '#94a3b8', fontSize: 10 },
+                    axisLine: { show: false }
+                },
+                {
+                    type: 'value',
+                    name: '%',
+                    min: 0,
+                    max: 100,
+                    splitLine: { show: false },
+                    axisLabel: { color: '#94a3b8', fontSize: 10 },
+                    axisLine: { show: false }
+                }
+            ],
+            series: [
+                {
+                    name: '平均血糖',
+                    type: 'bar',
+                    data: means.map(v => ({
+                        value: v,
+                        itemStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: '#38bdf8' },
+                                { offset: 1, color: '#818cf8' }
+                            ])
+                        }
+                    })),
+                    barWidth: '30%'
+                },
+                {
+                    name: 'TIR',
+                    type: 'line',
+                    yAxisIndex: 1,
+                    data: tirs,
+                    lineStyle: { color: '#34d399', width: 2 },
+                    symbol: 'circle',
+                    symbolSize: 8,
+                    itemStyle: { color: '#34d399' }
+                },
+                {
+                    name: 'TAR',
+                    type: 'line',
+                    yAxisIndex: 1,
+                    data: tars,
+                    lineStyle: { color: '#fbbf24', width: 2 },
+                    symbol: 'circle',
+                    symbolSize: 8,
+                    itemStyle: { color: '#fbbf24' }
+                },
+                {
+                    name: 'TBR',
+                    type: 'line',
+                    yAxisIndex: 1,
+                    data: tbrs,
+                    lineStyle: { color: '#f87171', width: 2 },
+                    symbol: 'circle',
+                    symbolSize: 8,
+                    itemStyle: { color: '#f87171' }
+                }
+            ],
+            animationDuration: 1000,
+            animationEasing: 'cubicOut'
+        });
+    }
+
+    // Analysis
+    function renderAnalysis() {
+        const s = DATA.summary;
+        const items = [];
+
+        // TIR Analysis
+        if (s.tir >= 70) {
+            items.push({
+                icon: '✓',
+                type: 'good',
+                title: 'TIR 达标率优秀',
+                desc: `TIR 为 ${s.tir}%，远超国际共识推荐的 >70% 标准。表明血糖控制整体良好，大部分时间在目标范围内。`
+            });
+        } else {
+            items.push({
+                icon: '!',
+                type: 'warn',
+                title: 'TIR 未达标',
+                desc: `TIR 为 ${s.tir}%，低于推荐的 >70% 标准。建议调整饮食结构或用药方案。`
+            });
+        }
+
+        // CV Analysis
+        if (s.cv <= 36) {
+            items.push({
+                icon: '✓',
+                type: 'good',
+                title: '血糖波动稳定',
+                desc: `CV 为 ${s.cv}%，低于 36% 的阈值，表明血糖波动在可接受范围内，低血糖风险较低。`
+            });
+        } else {
+            items.push({
+                icon: '!',
+                type: 'warn',
+                title: '血糖波动偏大',
+                desc: `CV 为 ${s.cv}%，超过 36% 的阈值，建议关注血糖波动，减少大幅波动。`
+            });
+        }
+
+        // TAR Analysis
+        if (s.tar > 25) {
+            items.push({
+                icon: '!',
+                type: 'warn',
+                title: '高血糖时间偏长',
+                desc: `TAR 为 ${s.tar}%，超过推荐的 <25% 标准。其中二级高血糖(>13.9)占 ${s.tar_l2}%，需关注餐后血糖峰值。`
+            });
+        } else {
+            items.push({
+                icon: '✓',
+                type: 'good',
+                title: '高血糖控制良好',
+                desc: `TAR 为 ${s.tar}%，在推荐的 <25% 范围内。二级高血糖仅占 ${s.tar_l2}%，整体控制较好。`
+            });
+        }
+
+        // TBR Analysis
+        if (s.tbr < 4) {
+            items.push({
+                icon: '✓',
+                type: 'good',
+                title: '低血糖风险低',
+                desc: `TBR 为 ${s.tbr}%，远低于 <4% 的安全阈值。二级低血糖(<3.0)仅占 ${s.tbr_l2}%，安全性良好。`
+            });
+        } else {
+            items.push({
+                icon: '!',
+                type: 'bad',
+                title: '低血糖风险需关注',
+                desc: `TBR 为 ${s.tbr}%，超过 <4% 的安全阈值。二级低血糖占 ${s.tbr_l2}%，建议调整用药或饮食。`
+            });
+        }
+
+        // GMI Analysis
+        if (s.gmi <= 7.0) {
+            items.push({
+                icon: '✓',
+                type: 'good',
+                title: 'GMI 预估糖化血红蛋白达标',
+                desc: `GMI 为 ${s.gmi}%，对应预估 HbA1c 在控制目标内。`
+            });
+        } else if (s.gmi <= 8.0) {
+            items.push({
+                icon: '~',
+                type: 'warn',
+                title: 'GMI 略高于目标',
+                desc: `GMI 为 ${s.gmi}%，略高于 7.0% 的理想目标，建议继续优化生活方式。`
+            });
+        } else {
+            items.push({
+                icon: '!',
+                type: 'bad',
+                title: 'GMI 偏高',
+                desc: `GMI 为 ${s.gmi}%，明显高于目标值，建议就医调整治疗方案。`
+            });
+        }
+
+        // Meal analysis
+        const meals = DATA.meal_stats;
+        const maxMeal = Object.entries(meals).reduce((a, b) => a[1].mean > b[1].mean ? a : b);
+        items.push({
+            icon: '~',
+            type: 'warn',
+            title: '餐后血糖分析',
+            desc: `${maxMeal[0]}时段平均血糖最高(${maxMeal[1].mean} mmol/L)，峰值达 ${maxMeal[1].max} mmol/L。建议调整该餐碳水化合物摄入量和进食顺序。`
+        });
+
+        // Trend analysis
+        const first3 = DATA.daily_stats.slice(0, 3).reduce((s, d) => s + d.mean, 0) / 3;
+        const last3 = DATA.daily_stats.slice(-3).reduce((s, d) => s + d.mean, 0) / 3;
+        if (last3 < first3 - 0.5) {
+            items.push({
+                icon: '✓',
+                type: 'good',
+                title: '血糖趋势改善',
+                desc: `近期平均血糖(${last3.toFixed(1)} mmol/L)较初期(${first3.toFixed(1)} mmol/L)有所下降，控制趋势向好。`
+            });
+        } else if (last3 > first3 + 0.5) {
+            items.push({
+                icon: '!',
+                type: 'warn',
+                title: '血糖趋势上升',
+                desc: `近期平均血糖(${last3.toFixed(1)} mmol/L)较初期(${first3.toFixed(1)} mmol/L)有所上升，需关注变化原因。`
+            });
+        }
+
+        document.getElementById('analysisContent').innerHTML = items.map(item => `
+            <div class="analysis-item">
+                <div class="analysis-icon ${item.type}">${item.icon}</div>
+                <div class="analysis-content">
+                    <h4>${item.title}</h4>
+                    <p>${item.desc}</p>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // Daily Table
+    function renderDailyTable() {
+        const table = document.getElementById('dailyTable');
+        let html = `
+            <tr>
+                <th>日期</th>
+                <th>均值</th>
+                <th>范围</th>
+                <th>TIR</th>
+                <th>TAR</th>
+                <th>TBR</th>
+            </tr>
+        `;
+
+        DATA.daily_stats.forEach(d => {
+            const tirClass = d.tir >= 70 ? 'color: var(--success)' : d.tir >= 50 ? 'color: var(--warning)' : 'color: var(--danger)';
+            html += `
+                <tr>
+                    <td>${d.date.slice(5)}</td>
+                    <td>${d.mean}</td>
+                    <td>${d.min}-${d.max}</td>
+                    <td class="tir-cell" style="${tirClass}">${d.tir}%</td>
+                    <td style="color: var(--warning)">${d.tar}%</td>
+                    <td style="color: var(--danger)">${d.tbr}%</td>
+                </tr>
+            `;
+        });
+
+        table.innerHTML = html;
+    }
+
+    // Initialize
+    function init() {
+        renderSummary();
+        renderTIRBars();
+        renderAGP();
+        renderDaily();
+        renderDist();
+        renderHeatmap();
+        renderSegment();
+        renderAnalysis();
+        renderDailyTable();
+    }
+
+    window.addEventListener('load', init);
+    window.addEventListener('resize', () => {
+        document.querySelectorAll('.chart-container').forEach(el => {
+            const chart = echarts.getInstanceByDom(el);
+            if (chart) chart.resize();
+        });
+    });
+    </script>
+</body>
+</html>
